@@ -120,7 +120,7 @@ class Dvrl(object):
         # learning rate scheduler
         scheduler = lr_scheduler.ExponentialLR(dvrl_optimizer, gamma=0.999)
 
-        # baseline performance
+        # baseline performance 观察模型训练前后性能差异
         pred_list = []
         label_list = []
 
@@ -151,7 +151,7 @@ class Dvrl(object):
             self.value_estimator.zero_grad()
             dvrl_optimizer.zero_grad()
 
-            # train predictor from scratch everytime
+            # train predictor from scratch everytime 每次重新训练这个val_model,本质上是一个分类线性层
             new_model = copy.copy(self.pred_model)
             new_model.cuda()
             # predictor optimizer
@@ -174,13 +174,13 @@ class Dvrl(object):
 
                     output = self.val_model(feature)
                     output_softmax = F.softmax(output, dim=1)
-                    y_pred_diff = torch.abs(label_one_hot - output_softmax)[:, 0]
+                    y_pred_diff = torch.abs(label_one_hot - output_softmax)[:, 0] # 分类性能
 
                     # selection estimation
-                    est_dv_curr = self.value_estimator(feature, torch.unsqueeze(label, 1), torch.unsqueeze(y_pred_diff, 1))
+                    est_dv_curr = self.value_estimator(feature, torch.unsqueeze(label, 1), torch.unsqueeze(y_pred_diff, 1)) #当前的value: [B, 1]
                     data_value_list.append(est_dv_curr)
 
-                    sel_prob_curr = np.random.binomial(1, est_dv_curr.cpu().detach().numpy(), est_dv_curr.shape)
+                    sel_prob_curr = np.random.binomial(1, est_dv_curr.cpu().detach().numpy(), est_dv_curr.shape) # [B, 1]
                     sel_prob_curr = torch.Tensor(sel_prob_curr).cuda()
                     s_input.append(sel_prob_curr)
 
@@ -220,8 +220,9 @@ class Dvrl(object):
 
             dvrl_perf = metrics.f1_score(label_list, pred_list, average='binary')
             # dvrl_perf = metrics.accuracy_score(label_list, pred_list)
-            reward = dvrl_perf - valid_perf
+            reward = dvrl_perf - valid_perf # 如果当前模型分类性能比原模型高，那就是正向reward, 否则说明策略有误，是负向Reward
 
+            # RL中reawrd代表当前任务的最大提升
             if reward > best_reward:
                 best_reward = reward
                 flag_save = True
